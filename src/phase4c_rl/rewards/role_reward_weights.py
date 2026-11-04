@@ -37,9 +37,30 @@ WORKER_WEIGHTS = {
     "reasoning_efficiency": 0.10,
 }
 
+EXPLORE_WEIGHTS = {
+    "has_valid_tool_call_tags": 0.25,
+    "tool_name_in_schema": 0.20,
+    "has_reasoning_prefix": 0.10,
+    "no_hallucinated_tools": 0.20,
+    "ends_cleanly_after_tag": 0.15,
+    "persona_aligned_reasoning": 0.00,
+    "tool_selection_quality": 0.10,
+    "reasoning_efficiency": 0.00,
+}
+
+TRIAGE_WEIGHTS = {
+    "valid_json_output": 0.35,
+    "correct_route_field": 0.30,
+    "valid_confidence_range": 0.10,
+    "has_category_field": 0.10,
+    "response_brevity": 0.15,
+}
+
 _ROLE_MAP = {
     "orchestrator": ORCHESTRATOR_WEIGHTS,
     "worker": WORKER_WEIGHTS,
+    "explore": EXPLORE_WEIGHTS,
+    "triage": TRIAGE_WEIGHTS,
 }
 
 

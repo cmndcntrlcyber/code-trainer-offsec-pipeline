@@ -261,6 +261,66 @@ def _persona_aligned_reasoning(
     return 0.5
 
 
+_VALID_ROUTES = {"nexus-orchestrator", "nexus-worker", "nexus-explore"}
+_VALID_CATEGORIES = {"recon", "exploit", "code-review", "report", "admin", "unknown"}
+
+
+def _parse_triage_json(response: str) -> dict | None:
+    """Try to parse the triage model's JSON routing response."""
+    text = response.strip()
+    try:
+        return json.loads(text)
+    except (json.JSONDecodeError, ValueError):
+        pass
+    start = text.find("{")
+    end = text.rfind("}")
+    if start >= 0 and end > start:
+        try:
+            return json.loads(text[start:end + 1])
+        except (json.JSONDecodeError, ValueError):
+            pass
+    return None
+
+
+def _valid_json_output(response: str, _prompt: str | None = None) -> float:
+    return 1.0 if _parse_triage_json(response) is not None else 0.0
+
+
+def _correct_route_field(response: str, _prompt: str | None = None) -> float:
+    parsed = _parse_triage_json(response)
+    if parsed is None:
+        return 0.0
+    route = parsed.get("route", "")
+    return 1.0 if route in _VALID_ROUTES else 0.0
+
+
+def _valid_confidence_range(response: str, _prompt: str | None = None) -> float:
+    parsed = _parse_triage_json(response)
+    if parsed is None:
+        return 0.0
+    conf = parsed.get("confidence")
+    if isinstance(conf, (int, float)) and 0.0 <= conf <= 1.0:
+        return 1.0
+    return 0.0
+
+
+def _has_category_field(response: str, _prompt: str | None = None) -> float:
+    parsed = _parse_triage_json(response)
+    if parsed is None:
+        return 0.0
+    cat = parsed.get("category", "")
+    return 1.0 if cat in _VALID_CATEGORIES else 0.5 if cat else 0.0
+
+
+def _response_brevity(response: str, _prompt: str | None = None) -> float:
+    length = len(response.strip())
+    if length <= 120:
+        return 1.0
+    if length <= 200:
+        return 0.5
+    return 0.0
+
+
 def tool_call_reward(
     completions: list[str],
     schema: Optional[list[dict]] = None,
@@ -326,6 +386,12 @@ def tool_call_reward(
         ),
         "tool_selection_quality": lambda r, p: _tool_selection_quality(r, p),
         "reasoning_efficiency": lambda r, p: _reasoning_efficiency(r),
+        # Triage routing components
+        "valid_json_output": _valid_json_output,
+        "correct_route_field": _correct_route_field,
+        "valid_confidence_range": _valid_confidence_range,
+        "has_category_field": _has_category_field,
+        "response_brevity": _response_brevity,
     }
 
     rewards = []
@@ -391,6 +457,12 @@ def tool_call_reward_detailed(
         ),
         "tool_selection_quality": lambda: _tool_selection_quality(response, prompt),
         "reasoning_efficiency": lambda: _reasoning_efficiency(response),
+        # Triage routing components
+        "valid_json_output": lambda: _valid_json_output(response),
+        "correct_route_field": lambda: _correct_route_field(response),
+        "valid_confidence_range": lambda: _valid_confidence_range(response),
+        "has_category_field": lambda: _has_category_field(response),
+        "response_brevity": lambda: _response_brevity(response),
     }
 
     components = {}

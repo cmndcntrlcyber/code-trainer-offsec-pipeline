@@ -69,6 +69,9 @@ def main():
         rl_cfg = role_cfg.get("rl", {})
         dpo_cfg = rl_cfg.get("dpo", {})
         cloud_cfg = role_cfg.get("cloud", {})
+        if not dpo_cfg:
+            logger.info("No %s.rl.dpo config found — skipping DPO for this role.", args.role)
+            return
     else:
         rl_cfg = config.get("rl_training", {})
         dpo_cfg = rl_cfg.get("dpo", {})

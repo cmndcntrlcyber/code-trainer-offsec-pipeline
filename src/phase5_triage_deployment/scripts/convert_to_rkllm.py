@@ -83,30 +83,64 @@ def main():
     parser = argparse.ArgumentParser(
         description="Convert triage model to RKLLM w8a8 for RK3588 NPU"
     )
-    parser.add_argument("--base-model", default="Qwen/Qwen3.5-0.8B")
-    parser.add_argument("--adapter", required=True,
+    parser.add_argument("--base-model", default=None,
+                        help="Base model ID (inferred from --config when omitted)")
+    parser.add_argument("--adapter", default=None,
                         help="HF Hub adapter ID or local path")
     parser.add_argument("--output-dir", default="data/rkllm_triage")
-    parser.add_argument("--target-platform", default="rk3588",
+    parser.add_argument("--target-platform", default=None,
                         choices=["rk3588", "rk3588s"])
     parser.add_argument("--skip-merge", action="store_true",
                         help="Skip merge step if merged model already exists")
+    parser.add_argument("--config", default=None,
+                        help="Pipeline YAML config (used with --role)")
+    parser.add_argument("--role", default=None,
+                        help="Swarm role — reads deployment config from <role>")
+    parser.add_argument("--wait", action="store_true", help="(ignored, for pipeline compat)")
+    parser.add_argument("--dry-run", action="store_true", help="Print what would run and exit")
     args = parser.parse_args()
 
-    output_dir = Path(args.output_dir)
+    base_model = args.base_model
+    adapter = args.adapter
+    target_platform = args.target_platform or "rk3588"
+    output_dir_str = args.output_dir
+
+    if args.config and args.role:
+        from src.config.settings import load_config
+        config = load_config(args.config)
+        role_cfg = config.get(args.role, {})
+        deploy_cfg = role_cfg.get("deployment", {})
+        if not base_model:
+            base_model = role_cfg.get("base_model", "Qwen/Qwen3.5-0.8B")
+        if not adapter:
+            adapter = deploy_cfg.get("source_adapter") or role_cfg.get("sft", {}).get("output_adapter")
+        if not args.target_platform:
+            target_platform = deploy_cfg.get("target_platform", "rk3588")
+
+    if not base_model:
+        base_model = "Qwen/Qwen3.5-0.8B"
+    if not adapter:
+        raise SystemExit("--adapter required (or set deployment.source_adapter in config)")
+
+    output_dir = Path(output_dir_str)
     output_dir.mkdir(parents=True, exist_ok=True)
+
+    logger.info("RKLLM conversion: base=%s adapter=%s platform=%s", base_model, adapter, target_platform)
+    if args.dry_run:
+        logger.info("--dry-run set — not converting.")
+        return
 
     token = os.environ.get("HF_TOKEN") or os.environ.get("HUGGINGFACE_TOKEN")
 
     merged_dir = output_dir / "merged"
     if not args.skip_merge:
-        merged_dir = merge_adapter(args.base_model, args.adapter, output_dir, token)
+        merged_dir = merge_adapter(base_model, adapter, output_dir, token)
     else:
         if not merged_dir.exists():
             raise FileNotFoundError(f"Merged model not found at {merged_dir}")
         logger.info("Skipping merge, using existing: %s", merged_dir)
 
-    convert_rkllm(merged_dir, output_dir, args.target_platform)
+    convert_rkllm(merged_dir, output_dir, target_platform)
     logger.info("Triage RKLLM conversion complete.")
 
 

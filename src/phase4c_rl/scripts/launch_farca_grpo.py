@@ -78,6 +78,9 @@ def main():
         cloud_cfg = rl_cfg.get("cloud", {})
 
     if not farca_cfg:
+        if args.role:
+            logger.info("No %s.rl.farca_grpo config found — skipping FARCA-GRPO for this role.", args.role)
+            return
         raise SystemExit(
             "rl_training.farca_grpo not found in config. "
             "Add FARCA-GRPO config section to your pipeline YAML."
@@ -126,6 +129,10 @@ def main():
     }
     if dapt_adapter:
         params["dapt_adapter"] = dapt_adapter
+
+    role = farca_cfg.get("role")
+    if role:
+        params["role"] = role
 
     env = {
         "PHASE4C_FARCA_PARAMS_JSON": json.dumps(params),

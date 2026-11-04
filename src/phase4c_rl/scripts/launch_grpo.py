@@ -69,6 +69,9 @@ def main():
         rl_cfg = role_cfg.get("rl", {})
         grpo_cfg = rl_cfg.get("grpo", {})
         cloud_cfg = role_cfg.get("cloud", {})
+        if not grpo_cfg:
+            logger.info("No %s.rl.grpo config found — skipping GRPO for this role.", args.role)
+            return
     else:
         rl_cfg = config.get("rl_training", {})
         grpo_cfg = rl_cfg.get("grpo", {})
@@ -107,6 +110,10 @@ def main():
     }
     if dapt_adapter:
         params["dapt_adapter"] = dapt_adapter
+
+    role = grpo_cfg.get("role")
+    if role:
+        params["role"] = role
 
     env = {
         "PHASE4C_GRPO_PARAMS_JSON": json.dumps(params),
